@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lunar Base Blueprint - Interactive 3D</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; background: #0a0e1a; font-family: 'Segoe UI', Arial, sans-serif; overflow: hidden; }
+  #canvas { display: block; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+  #info {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    background: rgba(10, 20, 40, 0.85);
+    border: 1px solid #4a9eff;
+    color: #e0f0ff;
+    padding: 15px 20px;
+    border-radius: 8px;
+    backdrop-filter: blur(8px);
+    font-size: 13px;
+    z-index: 10;
+    max-width: 300px;
+  }
+  #info h2 { font-size: 16px; margin-bottom: 8px; color: #7dd2ff; }
+  #info p { line-height: 1.5; margin: 5px 0; }
+  #controls {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    background: rgba(10, 20, 40, 0.85);
+    border: 1px solid #4a9eff;
+    color: #e0f0ff;
+    padding: 12px 16px;
+    border-radius: 8px;
+    backdrop-filter: blur(8px);
+    font-size: 12px;
+    z-index: 10;
+  }
+  #legend {
+    position: fixed;
+    right: 20px;
+    top: 20px;
+    background: rgba(10, 20, 40, 0.85);
+    border: 1px solid #4a9eff;
+    color: #e0f0ff;
+    padding: 15px 16px;
+    border-radius: 8px;
+    backdrop-filter: blur(8px);
+    font-size: 11px;
+    z-index: 10;
+    max-width: 220px;
+  }
+  #legend h3 { color: #7dd2ff; font-size: 13px; margin-bottom: 8px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  #views {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+  }
+  @media (max-width: 700px) {
+    #info { top: 10px; left: 10px; max-width: 210px; padding: 10px 12px; font-size: 11px; }
+    #info h2 { font-size: 13px; }
+    #legend { top: auto; right: 10px; bottom: 10px; max-width: 155px; padding: 10px; font-size: 9px; }
+    #legend h3 { font-size: 11px; }
+    #views { top: 10px; right: 10px; gap: 4px; flex-wrap: wrap; width: 145px; justify-content: flex-end; }
+    button { padding: 7px 8px; font-size: 10px; }
+    #controls { left: 10px; bottom: 10px; padding: 9px 11px; font-size: 10px; }
+  }
+  button {
+    background: rgba(10, 20, 40, 0.9);
+    border: 1px solid #4a9eff;
+    color: #7dd2ff;
+    padding: 8px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: bold;
+  }
+  button:hover {
+    background: rgba(20, 40, 80, 0.95);
+    color: #b0e0ff;
+  }
+</style>
+</head>
+<body>
+<div id="info">
+  <h2>LUNAR BASE 3D</h2>
+  <p id="selected">Click on any module to inspect</p>
+</div>
+<div id="controls">
+  Drag: Rotate | Wheel: Zoom | Right-drag: Pan
+</div>
+<div id="legend">
+  <h3>BASE MODULES</h3>
+  <div><span class="dot" style="background:#c9a461"></span>Habitation</div>
+  <div><span class="dot" style="background:#5b5f7d"></span>Science</div>
+  <div><span class="dot" style="background:#5d7a7e"></span>Support</div>
+  <div><span class="dot" style="background:#1a9d6b"></span>Storage</div>
+  <div><span class="dot" style="background:#2a7a9e"></span>Utility</div>
+</div>
+<div id="views">
+  <button onclick="topView()">Top View</button>
+  <button onclick="frontView()">Front View</button>
+  <button onclick="homeView()">Home</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0e1a);
+scene.fog = new THREE.Fog(0x0a0e1a, 500, 1200);
+
+const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+camera.position.set(0, 200, 280);
+camera.lookAt(0, 0, 0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.autoRotate = false;
+controls.minDistance = 100;
+controls.maxDistance = 800;
+controls.target.set(0, 0, 0);
+
+// Lighting
+const ambientLight = new THREE.HemisphereLight(0x8899ff, 0x1a2540, 1.5);
+scene.add(ambientLight);
+
+const sunLight = new THREE.DirectionalLight(0xffffff, 2.8);
+sunLight.position.set(-200, 300, 150);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.far = 800;
+sunLight.shadow.camera.left = -400;
+sunLight.shadow.camera.right = 400;
+sunLight.shadow.camera.top = 400;
+sunLight.shadow.camera.bottom = -400;
+scene.add(sunLight);
+
+const fillLight = new THREE.PointLight(0x4d8cff, 20, 400);
+fillLight.position.set(0, 100, 0);
+scene.add(fillLight);
+
+// Materials
+const materials = {
+  habitat: new THREE.MeshStandardMaterial({ color: 0xc9a461, roughness: 0.5, metalness: 0.7 }),
+  science: new THREE.MeshStandardMaterial({ color: 0x5b5f7d, roughness: 0.45, metalness: 0.7 }),
+  support: new THREE.MeshStandardMaterial({ color: 0x5d7a7e, roughness: 0.45, metalness: 0.68 }),
+  storage: new THREE.MeshStandardMaterial({ color: 0x1a9d6b, roughness: 0.48, metalness: 0.65 }),
+  utility: new THREE.MeshStandardMaterial({ color: 0x2a7a9e, roughness: 0.48, metalness: 0.68 }),
+  water: new THREE.MeshStandardMaterial({ color: 0x2a5a8e, roughness: 0.4, metalness: 0.7 }),
+  power: new THREE.MeshStandardMaterial({ color: 0xd9a844, roughness: 0.42, metalness: 0.75 }),
+  hub: new THREE.MeshStandardMaterial({ color: 0x2d7a3d, roughness: 0.35, metalness: 0.8, emissive: 0x1a5a2a, emissiveIntensity: 0.3 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x4ad9ff, transparent: true, opacity: 0.6, roughness: 0.1, metalness: 0.3, transmission: 0.4 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.3, metalness: 0.9 }),
+  rock: new THREE.MeshStandardMaterial({ color: 0x2a2a32, roughness: 0.95, metalness: 0.05 })
+};
+
+const modules = [];
+
+function addLabel(text, x, y, z) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#7dd2ff'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center';
+  ctx.fillText(text, 128, 40);
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({ map: texture });
+  const sprite = new THREE.Sprite(material);
+  sprite.position.set(x, y, z); sprite.scale.set(8, 2, 1);
+  scene.add(sprite);
+}
+
+function createBox(w, h, d, mat, x, y, z, name, desc) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { name, desc };
+  scene.add(mesh);
+  modules.push(mesh);
+  return mesh;
+}
+
+function createCylinder(rTop, rBot, h, mat, x, y, z, name, desc) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 32), mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.userData = { name, desc };
+  scene.add(mesh);
+  modules.push(mesh);
+  return mesh;
+}
+
+function createTorus(r, tube, mat, y, name) {
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 16, 100), mat);
+  mesh.rotation.x = Math.PI / 2;
+  mesh.position.y = y;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+function createHabitatBlock(name, angle, radius) {
+  const x = Math.cos(angle) * radius;
+  const z = Math.sin(angle) * radius;
+  
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = angle + Math.PI / 2;
+  scene.add(group);
+  
+  // Main octagon-like body
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(45, 45, 50, 8), materials.habitat);
+  body.position.y = 25;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  body.userData = { name, desc: `${name}: Pressurized crew habitation with sleeping quarters, life support, and radiation shielding` };
+  group.add(body);
+  modules.push(body);
+  
+  // Ring detail
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(48, 2.5, 12, 60), materials.metal);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 35;
+  group.add(ring);
+  
+  // Windows
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2;
+    const wx = Math.cos(angle) * 42;
+    const wz = Math.sin(angle) * 42;
+    const window = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 0.5), materials.glass);
+    window.position.set(wx, 25, wz);
+    group.add(window);
+  }
+  
+  return group;
+}
+
+function createInnerModule(name, x, z, mat, w, h, d) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  scene.add(group);
+  
+  const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  body.position.y = h / 2;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  body.userData = { name, desc: `${name}: Specialized module for base operations` };
+  group.add(body);
+  modules.push(body);
+  
+  // Windows
+  for (let i = -1; i <= 1; i++) {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(5, 4, 0.3), materials.glass);
+    win.position.set(i * 8, h / 2 + 2, d / 2 + 1);
+    group.add(win);
+  }
+  
+  return group;
+}
+
+// Terrain
+const terrain = new THREE.Mesh(new THREE.CylinderGeometry(600, 700, 30, 128), materials.rock);
+terrain.position.y = -20;
+terrain.receiveShadow = true;
+scene.add(terrain);
+
+// Central hub
+createCylinder(50, 50, 35, materials.hub, 0, 18, 0, 'CENTRAL OPS HUB', 'Main command center: communications, power distribution, emergency control');
+createCylinder(40, 40, 38, new THREE.MeshStandardMaterial({ color: 0x2a7a5a }), 0, 20, 0, '', '');
+createCylinder(25, 25, 42, materials.hub, 0, 22, 0, '', '');
+addLabel('CENTRAL HUB', 0, 75, 0);
+
+// 12 Habitation blocks in a circle
+const habAngle = Math.PI * 2 / 12;
+for (let i = 0; i < 12; i++) {
+  const angle = i * habAngle;
+  createHabitatBlock(`HABITATION BLOCK ${String.fromCharCode(65 + i)}`, angle, 260);
+  const labelX = Math.cos(angle) * 260;
+  const labelZ = Math.sin(angle) * 260;
+  addLabel(`BLOCK ${String.fromCharCode(65 + i)}`, labelX, 90, labelZ);
+}
+
+// Inner modules (Science labs, crew commons, etc)
+createInnerModule('SCIENCE LAB 1', -110, -60, materials.science, 60, 30, 50);
+addLabel('SCIENCE LAB 1', -110, 65, -60);
+createInnerModule('SCIENCE LAB 2', -110, 60, materials.science, 60, 30, 50);
+addLabel('SCIENCE LAB 2', -110, 65, 60);
+createInnerModule('CREW COMMONS', 0, -120, materials.support, 80, 32, 50);
+addLabel('CREW COMMONS', 0, 75, -120);
+createInnerModule('EXERCISE ROOM', 110, -60, materials.support, 55, 28, 45);
+addLabel('EXERCISE ROOM', 110, 60, -60);
+createInnerModule('RECREATION LOUNGE', 110, 60, materials.support, 55, 28, 45);
+addLabel('RECREATION LNG', 110, 60, 60);
+createInnerModule('KITCHEN & FOOD PREP', 70, 100, materials.support, 50, 26, 45);
+addLabel('KITCHEN & FOOD', 70, 60, 100);
+createInnerModule('STORAGE ROOM 1', -80, 130, materials.storage, 45, 24, 40);
+addLabel('STORAGE 1', -80, 55, 130);
+createInnerModule('STORAGE ROOM 2', 80, 130, materials.storage, 45, 24, 40);
+addLabel('STORAGE 2', 80, 55, 130);
+
+// Vehicle bay
+createInnerModule('VEHICLE BAY & GARAGE', 0, 150, materials.power, 80, 32, 50);
+addLabel('VEHICLE BAY', 0, 75, 150);
+
+// Utility modules in a line at bottom
+const utilityPositions = [
+  [-220, 340, 'WATER ICE PROCESSING', materials.water],
+  [-150, 340, 'WATER PURIFICATION', materials.water],
+  [-80, 340, 'WATER STORAGE TANKS', materials.water],
+  [-10, 340, 'AIR PURIFICATION', materials.utility],
+  [60, 340, 'OXYGEN GENERATION', materials.utility],
+  [130, 340, 'AIR STORAGE TANKS', materials.utility],
+  [200, 340, 'POWER DISTRIBUTION', materials.power],
+  [270, 340, 'ENERGY STORAGE', materials.power],
+  [340, 340, 'RECYCLING CENTER', materials.storage]
+];
+
+utilityPositions.forEach(([x, z, name, mat], i) => {
+  createInnerModule(name, x, z, mat, 50, 22, 40);
+  const shortNames = ['WATER ICE', 'WATER PURIF', 'WATER STOR', 'AIR PURIF', 'OXYGEN GEN', 'AIR STOR', 'POWER DIST', 'ENERGY STOR', 'RECYCLING'];
+  addLabel(shortNames[i], x, 55, z);
+});
+
+// Airlocks
+createInnerModule('AIRLOCK ENTRY 1', -140, 290, new THREE.MeshStandardMaterial({ color: 0x8a3a3a }), 35, 28, 30);
+addLabel('AIRLOCK 1', -140, 60, 290);
+createInnerModule('AIRLOCK ENTRY 2', 140, 290, new THREE.MeshStandardMaterial({ color: 0x8a3a3a }), 35, 28, 30);
+addLabel('AIRLOCK 2', 140, 60, 290);
+
+// Landing pad
+createCylinder(60, 60, 4, materials.metal, 0, 2, -380, 'LANDING PAD', 'Vehicle landing and airlock access platform');
+addLabel('LANDING PAD', 0, 50, -380);
+
+// Solar arrays
+createBox(120, 3, 60, materials.power, -340, 4, 0, 'SOLAR ARRAY WEST', 'Photovoltaic power generation array');
+addLabel('SOLAR WEST', -340, 25, 0);
+createBox(120, 3, 60, materials.power, 340, 4, 0, 'SOLAR ARRAY EAST', 'Photovoltaic power generation array');
+addLabel('SOLAR EAST', 340, 25, 0);
+
+// Raycaster for click detection
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+window.addEventListener('click', (event) => {
+  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+  
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(modules);
+  
+  if (intersects.length > 0) {
+    const obj = intersects[0].object;
+    if (obj.userData.name) {
+      document.getElementById('selected').innerHTML = 
+        `<strong>${obj.userData.name}</strong><br>${obj.userData.desc}`;
+    }
+  }
+});
+
+// View functions
+window.topView = () => {
+  camera.position.set(0, 400, 0.1);
+  controls.target.set(0, 0, 0);
+};
+
+window.frontView = () => {
+  camera.position.set(0, 150, 350);
+  controls.target.set(0, 0, 0);
+};
+
+window.homeView = () => {
+  camera.position.set(0, 200, 280);
+  controls.target.set(0, 0, 0);
+};
+
+// Animation loop
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
